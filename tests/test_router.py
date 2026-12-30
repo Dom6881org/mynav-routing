@@ -440,6 +440,33 @@ def test_route_arrivee_finale_terre_bloquee_signale():
     assert res.arrival_blocked
 
 
+def test_route_arrivee_bloquee_conservee_apres_fallback(monkeypatch):
+    from mynav_routing import router
+
+    def result(min_dist_nm, arrival_blocked):
+        return router.RouteResult(
+            found=False,
+            coords=[],
+            times_s=[],
+            sog_kts=[],
+            headings_deg=[],
+            min_dist_nm=min_dist_nm,
+            arrival_blocked=arrival_blocked,
+        )
+
+    results = iter([result(10.0, True), result(5.0, False)])
+    monkeypatch.setattr(router, "_route_impl", lambda *args, **kwargs: next(results))
+    res = router.route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=Polar.from_file(str(EX)),
+        wind=ConstantWind(direction_from_deg=270, speed_kts=12),
+        corridor_margin=0.2,
+    )
+    assert not res.found
+    assert res.arrival_blocked
+
+
 def test_route_arrivee_finale_bathymetrie_bloquee_signale():
     class ShallowFinish:
         default_min_depth_m = 3.0

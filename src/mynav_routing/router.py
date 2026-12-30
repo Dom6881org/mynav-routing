@@ -147,7 +147,12 @@ def route(
     )
     retry.corridor_margin = None
     retry.start_in_grib = start_in_grib
-    if retry.found or retry.min_dist_nm <= result.min_dist_nm:
+    if retry.found:
+        return retry
+    # Ne pas perdre le signal si l'autre essai a refusé une approche finale.
+    retry.arrival_blocked = retry.arrival_blocked or result.arrival_blocked
+    result.arrival_blocked = result.arrival_blocked or retry.arrival_blocked
+    if retry.min_dist_nm <= result.min_dist_nm:
         return retry
     return result
 
