@@ -243,3 +243,9 @@ def test_raster_fidèle_gros_anneau():
     d = np.hypot(lat - 42.0, (lon - 3.0) * np.cos(np.radians(42.0)))
     loin_du_bord = np.abs(d - 3.0) > 0.05  # > tolérance raster
     assert (got[loin_du_bord] == ref[loin_du_bord]).all()
+
+
+def test_is_land_cellule_sans_anneau_ne_rasterise_pas():
+    land = LandMask.from_geojson(GEOJSON)
+    assert not land.is_land(20.0, 20.0)
+    assert land._raster == {}
