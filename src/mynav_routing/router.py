@@ -44,6 +44,9 @@ class RouteResult:
     # nearest-clippe le départ (vent du bord de grille, sans erreur) ; True =
     # couvert ; None = vent sans emprise connue (ex. ConstantWind).
     start_in_grib: bool | None = None
+    # #36 : True si un candidat dans le rayon d'arrivée a été refusé par le
+    # contrôle du segment final (terre ou bathymétrie). False par défaut.
+    arrival_blocked: bool = False
 
 
 def route(
@@ -144,7 +147,12 @@ def route(
     )
     retry.corridor_margin = None
     retry.start_in_grib = start_in_grib
-    if retry.found or retry.min_dist_nm <= result.min_dist_nm:
+    if retry.found:
+        return retry
+    # Ne pas perdre le signal si l'autre essai a refusé une approche finale.
+    retry.arrival_blocked = retry.arrival_blocked or result.arrival_blocked
+    result.arrival_blocked = result.arrival_blocked or retry.arrival_blocked
+    if retry.min_dist_nm <= result.min_dist_nm:
         return retry
     return result
 
@@ -193,6 +201,7 @@ def _route_impl(
     ]
     headings = np.arange(0.0, 360.0, heading_step)
     n_steps = int(horizon_h * 3600.0 / dt)
+    arrival_blocked = False
     for k in range(n_steps):
         prev = fronts[-1]
         n = len(prev["lat"])
@@ -292,6 +301,7 @@ def _route_impl(
         if phase_timings is not None:
             phase_timings["pruning_s"] += perf_counter() - phase_start
         reached = d <= np.maximum(arrival_nm, bs * dt / 3600.0)
+        distance_reached = reached.copy()
         if reached.any() and land is not None:
             phase_start = perf_counter() if phase_timings is not None else None
             reached &= ~land.crosses_land(lat2, lon2, float(finish[0]), float(finish[1]))
@@ -301,6 +311,8 @@ def _route_impl(
             reached &= ~bathy.crosses_shallow(
                 lat2, lon2, float(finish[0]), float(finish[1]), min_depth_m
             )
+        if distance_reached.any() and not reached.any():
+            arrival_blocked = True
         fronts.append(
             {"lat": lat2, "lon": lon2, "hdg": hdg, "bs": bs, "mot": mot, "parent": parent}
         )
@@ -352,6 +364,7 @@ def _route_impl(
         eta_s=0.0,
         min_dist_nm=best_d if best_d is not None else float("inf"),
         motor_flags=_flags(mot_list, engine_below_kts),
+        arrival_blocked=arrival_blocked,
     )
 
 
