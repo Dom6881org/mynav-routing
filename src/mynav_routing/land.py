@@ -222,6 +222,10 @@ class LandMask:
             ci = np.floor(flat_lat / self.cell_deg).astype(np.int64)
             cj = np.floor(flat_lon / self.cell_deg).astype(np.int64)
             for cell in set(zip(ci.tolist(), cj.tolist())):
+                # Sans anneau dans la cellule, tous les points sont en eau :
+                # ne pas rasteriser une grille 200x200 inutile.
+                if not self._grid.get(cell, ()):
+                    continue
                 raster = self._raster.get(cell)
                 if raster is None:
                     raster = self._rasterize(cell)
