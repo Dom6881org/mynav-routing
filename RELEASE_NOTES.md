@@ -1,3 +1,17 @@
+# mynav-routing v0.6.1 — Approche finale bloquée signalée
+
+## Nouveautés depuis v0.6.0
+- **`RouteResult.arrival_blocked`** : `True` si un candidat dans le rayon d'arrivée a été
+  refusé par le contrôle du segment final (`crosses_land` ou `crosses_shallow`). Permet à
+  MyNavApp de distinguer « horizon dépassé » d'une approche finale bloquée
+  (mynav-routing #36, MyNavApp #255).
+- Comportement de routage inchangé : les contrôles terre et bathymétrie ne sont pas assouplis.
+
+## Technique
+- Détection dans `_route_impl` avant et après les filtres du segment final.
+- Tests : îlot autour de l'arrivée, bathymétrie synthétique bloquant l'approche finale,
+  horizon dépassé sans candidat dans le rayon, route trouvée.
+
 # mynav-routing v0.6.0 — Départ hors zone GRIB signalé
 
 ## Nouveautés depuis v0.5.0

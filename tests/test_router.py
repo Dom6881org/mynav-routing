@@ -34,6 +34,7 @@ def test_route_vent_arriere():
         land=None,
     )
     assert res.found
+    assert not res.arrival_blocked
     # ~21 mn à ~4.7 kt -> 3 à 6 h
     assert 3 * 3600 < res.eta_s < 6 * 3600
     assert res.coords[0] == (42.62, 3.02)
@@ -55,6 +56,7 @@ def test_route_horizon_depasse():
         land=None,
     )
     assert not res.found
+    assert not res.arrival_blocked
     assert res.min_dist_nm > 0.0
     with pytest.raises(ValueError):
         to_geojson(res)
@@ -412,3 +414,56 @@ def test_route_vent_constant_start_in_grib_none():
     )
     assert res.found
     assert res.start_in_grib is None
+
+
+def test_route_arrivee_finale_terre_bloquee_signale():
+    from mynav_routing import LandMask
+
+    # Îlot autour de l'arrivée : les candidats dans le rayon sont refusés
+    # par le segment final qui traverse l'îlot.
+    island = [(42.55, 3.45), (42.55, 3.55), (42.70, 3.55), (42.70, 3.45)]
+    land = LandMask([island], sample_nm=0.25)
+    polar = Polar.from_file(str(EX))
+    wind = ConstantWind(direction_from_deg=270, speed_kts=12)
+    res = route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=polar,
+        wind=wind,
+        horizon_h=24.0,
+        dt=1800.0,
+        bin_deg=0.05,
+        arrival_nm=8.0,
+        land=land,
+    )
+    assert not res.found
+    assert res.arrival_blocked
+
+
+def test_route_arrivee_finale_bathymetrie_bloquee_signale():
+    class ShallowFinish:
+        default_min_depth_m = 3.0
+
+        def crosses_shallow(self, lat1, lon1, lat2, lon2, min_depth_m=None):
+            lat1, lon1, lat2, lon2 = np.broadcast_arrays(
+                *(np.asarray(a, dtype=float) for a in (lat1, lon1, lat2, lon2))
+            )
+            return (np.abs(lat2 - 42.62) <= 0.02) & (np.abs(lon2 - 3.5) <= 0.02)
+
+    polar = Polar.from_file(str(EX))
+    wind = ConstantWind(direction_from_deg=270, speed_kts=12)
+    res = route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=polar,
+        wind=wind,
+        horizon_h=24.0,
+        dt=1800.0,
+        bin_deg=0.05,
+        arrival_nm=8.0,
+        land=None,
+        bathy=ShallowFinish(),
+        min_depth_m=3.0,
+    )
+    assert not res.found
+    assert res.arrival_blocked
