@@ -278,10 +278,10 @@ def test_route_moteur_seuil_parametrable():
 
 
 def test_route_moteur_zone_morte():
-    # B1 défaut : route au vent par 4 kt. En pur voile, la zone morte de la
-    # polaire (TWA < ~40°, vitesse 0) bloque la progression : found=False.
-    # Avec le relais moteur (défaut 2.0 kt), la route est trouvée et les
-    # tronçons moteur filent à 4.0 kn.
+    # B1 défaut : route au vent par 4 kt. Sur cet horizon court, la zone morte
+    # de la polaire (TWA < ~40°, vitesse 0) bloque la progression en pur voile.
+    # Sur un horizon long, le voile seul peut louvoyer : 4 h isole le relais
+    # moteur (défaut 2.0 kt), qui trouve la route à 4.0 kn.
     polar = Polar.from_file(str(EX))
     wind = ConstantWind(direction_from_deg=270, speed_kts=4)
     kw = {
@@ -289,7 +289,7 @@ def test_route_moteur_zone_morte():
         "finish": (42.62, 2.6),
         "polar": polar,
         "wind": wind,
-        "horizon_h": 24.0,
+        "horizon_h": 4.0,
         "dt": 1800.0,
         "bin_deg": 0.05,
         "arrival_nm": 5.0,
@@ -602,6 +602,26 @@ def test_route_fallback_conserve_si_arrivee_en_eau(monkeypatch):
     assert calls == [0.2, None]
     assert res is retry
     assert res.arrival_blocked
+
+
+def test_pruning_equal_time_keeps_best_progress():
+    polar = Polar.from_file(str(EX))
+    res = route(
+        start=(40.65530, 3.39582),
+        finish=(40.03657, 4.12881),
+        polar=polar,
+        wind=ConstantWind(direction_from_deg=270, speed_kts=8),
+        horizon_h=24.0,
+        dt=1800.0,
+        bin_deg=0.019444444444444445,
+        arrival_nm=2.0,
+        land=None,
+        corridor_margin=0.2,
+    )
+    assert res.found
+    # À temps égal, l'ancien tri conservait le premier cap de la cellule et
+    # donnait 11,5 h ; le point le plus proche de l'arrivée donne 11,0 h.
+    assert res.eta_s < 11.25 * 3600
 
 
 def test_route_fallback_conserve_hors_rayon_arrivee(monkeypatch):
