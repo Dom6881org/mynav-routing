@@ -604,6 +604,26 @@ def test_route_fallback_conserve_si_arrivee_en_eau(monkeypatch):
     assert res.arrival_blocked
 
 
+def test_pruning_equal_time_keeps_best_progress():
+    polar = Polar.from_file(str(EX))
+    res = route(
+        start=(40.65530, 3.39582),
+        finish=(40.03657, 4.12881),
+        polar=polar,
+        wind=ConstantWind(direction_from_deg=270, speed_kts=8),
+        horizon_h=24.0,
+        dt=1800.0,
+        bin_deg=0.019444444444444445,
+        arrival_nm=2.0,
+        land=None,
+        corridor_margin=0.2,
+    )
+    assert res.found
+    # À temps égal, l'ancien tri conservait le premier cap de la cellule et
+    # donnait 11,5 h ; le point le plus proche de l'arrivée donne 11,0 h.
+    assert res.eta_s < 11.25 * 3600
+
+
 def test_route_fallback_conserve_hors_rayon_arrivee(monkeypatch):
     from mynav_routing import router
 

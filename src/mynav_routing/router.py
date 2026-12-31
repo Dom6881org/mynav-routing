@@ -312,12 +312,12 @@ def _route_impl(
             if len(lat2) == 0:
                 break
         # Élagage : un seul point par cellule de bin_deg degrés, celui de temps
-        # d'arrivée minimal (à temps égal, le premier rencontré : tri stable)
+        # d'arrivée minimal ; à temps égal, le point le plus proche de l'arrivée.
         phase_start = perf_counter() if phase_timings is not None else None
         d = haversine_nm(lat2, lon2, flat, flon)
         t = np.full(len(lat2), (k + 1) * dt)
         key = cell_keys(lat2, lon2, bin_deg)
-        order = np.lexsort((t, key))
+        order = np.lexsort((d, t, key))
         ks = key[order]
         first = np.empty(len(ks), dtype=bool)
         first[0] = True
