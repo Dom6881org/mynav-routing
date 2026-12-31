@@ -120,3 +120,29 @@ def test_perf_route_avec_bathy(sea):
     assert t_bathy < 10.0 * max(t_free, 0.5), (
         f"surcoût bathy excessif : {t_bathy:.2f}s vs {t_free:.2f}s sans contrainte"
     )
+
+
+def test_crosses_shallow_batch_preserves_individual_sampling():
+    lats = np.arange(42.0, 42.0101, 0.001)
+    lons = np.arange(3.0, 3.0201, 0.001)
+    elev = np.full((len(lats), len(lons)), -100.0, dtype=np.float32)
+    elev[0, 4] = 5.0
+    elev[0, 5] = 5.0
+    mask = DepthMask(lats, lons, elev, sample_nm=0.25, cell_deg=1.0)
+
+    long_segment = (42.009, 3.0, 42.009, 3.02)
+    short_segment = (42.0, 3.0, 42.0, 3.01356)
+    batch = mask.crosses_shallow(
+        [long_segment[0], short_segment[0]],
+        [long_segment[1], short_segment[1]],
+        [long_segment[2], short_segment[2]],
+        [long_segment[3], short_segment[3]],
+        10.0,
+    )
+    single = mask.crosses_shallow(
+        short_segment[0], short_segment[1], short_segment[2], short_segment[3], 10.0
+    )
+
+    assert not batch[0]
+    assert single
+    assert batch[1] == single

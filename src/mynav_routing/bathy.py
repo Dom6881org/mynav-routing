@@ -392,11 +392,17 @@ class DepthMask:
             dla = la2[sel] - la1[sel]
             dlo = dlon[sel]
             dist = np.hypot(dla, dlo * np.cos(np.radians((la1[sel] + la2[sel]) / 2.0)))
-            dist_nm = float(dist.max()) * NM_PER_RADIAN * np.pi / 180.0
-            n = max(1, int(np.ceil(dist_nm / self.sample_nm)))
-            fs = (np.arange(1, n + 1, dtype=float) / n)[:, None]  # (n, 1)
-            plat = (la1[sel] + dla * fs).ravel()  # (n, S) aplati
+            # Échantillonner chaque tronçon avec son propre n : un lot ne doit
+            # pas modifier les points testés par rapport à un appel scalaire.
+            dist_nm = dist * NM_PER_RADIAN * np.pi / 180.0
+            n = np.maximum(1, np.ceil(dist_nm / self.sample_nm).astype(np.int64))
+            max_n = int(n.max())
+            steps = np.arange(1, max_n + 1, dtype=float)[:, None]
+            valid = steps <= n[None, :]
+            fs = np.where(valid, steps / n[None, :], 1.0)  # (max_n, S)
+            plat = (la1[sel] + dla * fs).ravel()
             plon = (lo1[sel] + dlo * fs).ravel()
             elev = self.elevation_at(plat, plon)
-            hit[sel] = (elev > -m).reshape(n, sel.size).any(axis=0)  # NaN > -m = False
+            sampled = (elev > -m).reshape(max_n, sel.size) & valid  # NaN > -m = False
+            hit[sel] = sampled.any(axis=0)
         return hit.reshape(shape)
