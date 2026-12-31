@@ -278,10 +278,10 @@ def test_route_moteur_seuil_parametrable():
 
 
 def test_route_moteur_zone_morte():
-    # B1 défaut : route au vent par 4 kt. En pur voile, la zone morte de la
-    # polaire (TWA < ~40°, vitesse 0) bloque la progression : found=False.
-    # Avec le relais moteur (défaut 2.0 kt), la route est trouvée et les
-    # tronçons moteur filent à 4.0 kn.
+    # B1 défaut : route au vent par 4 kt. Sur cet horizon court, la zone morte
+    # de la polaire (TWA < ~40°, vitesse 0) bloque la progression en pur voile.
+    # Sur un horizon long, le voile seul peut louvoyer : 4 h isole le relais
+    # moteur (défaut 2.0 kt), qui trouve la route à 4.0 kn.
     polar = Polar.from_file(str(EX))
     wind = ConstantWind(direction_from_deg=270, speed_kts=4)
     kw = {
@@ -289,7 +289,7 @@ def test_route_moteur_zone_morte():
         "finish": (42.62, 2.6),
         "polar": polar,
         "wind": wind,
-        "horizon_h": 24.0,
+        "horizon_h": 4.0,
         "dt": 1800.0,
         "bin_deg": 0.05,
         "arrival_nm": 5.0,
