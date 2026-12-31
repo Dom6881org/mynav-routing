@@ -49,6 +49,29 @@ class RouteResult:
     arrival_blocked: bool = False
 
 
+def _arrival_point_blocked(finish, land, bathy, min_depth_m):
+    """True si le point d'arrivée est lui-même terre ou trop peu profond.
+
+    Un segment final vers ce point incluirait alors nécessairement un point
+    bloqué, quel que soit le corridor utilisé. Les objets bathy-custom peuvent
+    ne pas exposer is_shallow : dans ce cas, seule la terre est vérifiée.
+    """
+    lat, lon = float(finish[0]), float(finish[1])
+    if land is _AUTO_LAND:
+        land = LandMask.from_open_data()
+    if land is not None:
+        is_land = getattr(land, "is_land", None)
+        if callable(is_land) and bool(np.asarray(is_land([lat], [lon])).reshape(-1)[0]):
+            return True
+    if bathy is not None:
+        is_shallow = getattr(bathy, "is_shallow", None)
+        if callable(is_shallow):
+            depth = bathy.default_min_depth_m if min_depth_m is None else min_depth_m
+            if bool(np.asarray(is_shallow([lat], [lon], depth)).reshape(-1)[0]):
+                return True
+    return False
+
+
 def route(
     start,
     finish,
@@ -88,9 +111,12 @@ def route(
         (found=False) avec un corridor actif, route() retente automatiquement
         sans corridor et rend le meilleur des deux résultats — une route
         trouvable (ex. contournement de cap dont le détour excède la marge)
-        ne doit jamais être refusée à cause de cette optimisation. Le résultat
-        porte la marge effectivement utilisée (corridor_margin) ; en cas de
-        re-run, phase_timings reflète le second calcul, celui du résultat.
+        ne doit jamais être refusée à cause de cette optimisation. Le fallback
+        est ignoré uniquement si l'arrivée elle-même est bloquée par la terre
+        ou la bathymétrie et que le premier résultat est déjà dans le rayon
+        d'arrivée avec arrival_blocked=True : aucun second passage ne peut
+        alors produire de route valide. Le résultat porte la marge effective
+        (corridor_margin) ; phase_timings reflète le calcul du résultat.
     engine_below_kts : seuil de vitesse voile (kt, défaut 2.0) sous lequel le
         moteur prend le relais (B1) : la vitesse polaire du tronçon est
         remplacée par ENGINE_SPEED_KTS (4.0 kt), cap inchangé, et le tronçon
@@ -125,6 +151,14 @@ def route(
     result.corridor_margin = corridor_margin
     result.start_in_grib = start_in_grib
     if result.found or corridor_margin is None:
+        return result
+    if (
+        result.arrival_blocked
+        and result.min_dist_nm <= arrival_nm
+        and _arrival_point_blocked(finish, land, bathy, min_depth_m)
+    ):
+        # L'arrivée elle-même est impropre : le fallback sans corridor ne peut
+        # pas produire de segment final valide, on retourne le premier résultat.
         return result
     # Fallback corridor : 2e essai sans corridor, meilleur des deux résultats.
     retry = _route_impl(
