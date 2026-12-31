@@ -494,3 +494,142 @@ def test_route_arrivee_finale_bathymetrie_bloquee_signale():
     )
     assert not res.found
     assert res.arrival_blocked
+
+
+def _fallback_result(min_dist_nm, arrival_blocked):
+    from mynav_routing import router
+
+    return router.RouteResult(
+        found=False,
+        coords=[],
+        times_s=[],
+        sog_kts=[],
+        headings_deg=[],
+        min_dist_nm=min_dist_nm,
+        arrival_blocked=arrival_blocked,
+    )
+
+
+def test_route_fallback_ignore_si_arrivee_deja_terre(monkeypatch):
+    from mynav_routing import router
+
+    first = _fallback_result(1.0, True)
+    calls = []
+
+    def fake_impl(*args, **kwargs):
+        calls.append(kwargs["corridor_margin"])
+        return first
+
+    monkeypatch.setattr(router, "_route_impl", fake_impl)
+
+    class LandBloque:
+        def is_land(self, lat, lon):
+            return np.array([True])
+
+    res = router.route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=Polar.from_file(str(EX)),
+        wind=ConstantWind(direction_from_deg=270, speed_kts=12),
+        arrival_nm=2.0,
+        land=LandBloque(),
+        corridor_margin=0.2,
+    )
+    assert res is first
+    assert calls == [0.2]
+
+
+def test_route_fallback_ignore_si_arrivee_shallow(monkeypatch):
+    from mynav_routing import router
+
+    first = _fallback_result(1.0, True)
+    calls = []
+
+    def fake_impl(*args, **kwargs):
+        calls.append(kwargs["corridor_margin"])
+        return first
+
+    monkeypatch.setattr(router, "_route_impl", fake_impl)
+
+    class BathyBloque:
+        default_min_depth_m = 3.0
+
+        def is_shallow(self, lat, lon, min_depth_m=None):
+            return np.array([True])
+
+    res = router.route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=Polar.from_file(str(EX)),
+        wind=ConstantWind(direction_from_deg=270, speed_kts=12),
+        arrival_nm=2.0,
+        land=None,
+        bathy=BathyBloque(),
+        min_depth_m=3.0,
+        corridor_margin=0.2,
+    )
+    assert res is first
+    assert calls == [0.2]
+
+
+def test_route_fallback_conserve_si_arrivee_en_eau(monkeypatch):
+    from mynav_routing import router
+
+    first = _fallback_result(1.0, True)
+    retry = _fallback_result(0.5, False)
+    results = iter([first, retry])
+    calls = []
+
+    def fake_impl(*args, **kwargs):
+        calls.append(kwargs["corridor_margin"])
+        return next(results)
+
+    monkeypatch.setattr(router, "_route_impl", fake_impl)
+
+    class LandEau:
+        def is_land(self, lat, lon):
+            return np.array([False])
+
+    res = router.route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=Polar.from_file(str(EX)),
+        wind=ConstantWind(direction_from_deg=270, speed_kts=12),
+        arrival_nm=2.0,
+        land=LandEau(),
+        corridor_margin=0.2,
+    )
+    assert calls == [0.2, None]
+    assert res is retry
+    assert res.arrival_blocked
+
+
+def test_route_fallback_conserve_hors_rayon_arrivee(monkeypatch):
+    from mynav_routing import router
+
+    first = _fallback_result(10.0, True)
+    retry = _fallback_result(5.0, False)
+    results = iter([first, retry])
+    calls = []
+
+    def fake_impl(*args, **kwargs):
+        calls.append(kwargs["corridor_margin"])
+        return next(results)
+
+    monkeypatch.setattr(router, "_route_impl", fake_impl)
+
+    class LandBloque:
+        def is_land(self, lat, lon):
+            return np.array([True])
+
+    res = router.route(
+        start=(42.62, 3.02),
+        finish=(42.62, 3.5),
+        polar=Polar.from_file(str(EX)),
+        wind=ConstantWind(direction_from_deg=270, speed_kts=12),
+        arrival_nm=2.0,
+        land=LandBloque(),
+        corridor_margin=0.2,
+    )
+    assert calls == [0.2, None]
+    assert res is retry
